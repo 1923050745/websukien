@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexEvent | Event Management</title>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom Styles -->
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar"></aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Header Section -->
+            <header class="top-header">
+                <div>
+                    <h1 class="page-title">Events Overview</h1>
+                    <p style="color: var(--text-muted); margin-top: 0.25rem;">Manage and track all your upcoming events.</p>
+                </div>
+                <div class="header-actions">
+                    <a href="/scalar/v1" class="btn btn-outline" target="_blank">
+                        <i class="fa-solid fa-code"></i> API Docs
+                    </a>
+                    <a href="/event-form.html" class="btn btn-primary">
+                        <i class="fa-solid fa-plus"></i> Create Event
+                    </a>
+                </div>
+            </header>
+
+            <!-- Statistics -->
+            <section class="stats-container">
+                <div class="stat-card">
+                    <span class="stat-title">Total Events</span>
+                    <span class="stat-value" id="statTotal">--</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Published</span>
+                    <span class="stat-value" id="statPublished" style="color: var(--success);">--</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Drafts</span>
+                    <span class="stat-value" id="statDrafts" style="color: var(--text-muted);">--</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Upcoming</span>
+                    <span class="stat-value" id="statUpcoming" style="color: var(--primary);">--</span>
+                </div>
+            </section>
+
+            <!-- Controls (Search & Filters) -->
+            <section class="controls-bar">
+                <div class="filter-tabs">
+                    <div class="filter-tab active" onclick="filterEvents('all', this)">All Events</div>
+                    <div class="filter-tab" onclick="filterEvents('published', this)">Published</div>
+                    <div class="filter-tab" onclick="filterEvents('draft', this)">Drafts</div>
+                </div>
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass" style="color: var(--text-muted);"></i>
+                    <input type="text" id="searchInput" placeholder="Search events..." onkeyup="searchEvents()">
+                </div>
+            </section>
+
+            <!-- Events Grid -->
+            <section class="events-grid" id="eventsGrid">
+                <!-- Skeleton Loading -->
+                <div class="event-card skeleton" style="height: 380px;"></div>
+                <div class="event-card skeleton" style="height: 380px;"></div>
+                <div class="event-card skeleton" style="height: 380px;"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Application Script -->
+    <script src="/js/shared.js"></script>
+    <script>
+        let allEvents = [];
+
+        // Formatting utilities
+        const formatDate = (dateString) => {
+            const options = { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+            return new Date(dateString).toLocaleDateString('en-US', options);
+        };
+
+
+
+        // Render Events
+        const renderEvents = (events) => {
+            const grid = document.getElementById('eventsGrid');
+            grid.innerHTML = '';
+
+            if (events.length === 0) {
+                grid.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fa-regular fa-calendar-xmark"></i>
+                        <h3>No events found</h3>
+                        <p>We couldn't find any events matching your criteria. Try adjusting your filters or create a new event.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            events.forEach(evt => {
+                const bannerUrl = evt.bannerUrl || '/images/default-banner.png';
+                const bannerHtml = `<img src="${bannerUrl}" alt="${evt.title}" class="event-banner">`;
+
+                const card = document.createElement('div');
+                card.className = 'event-card';
+                card.innerHTML = `
+                    <div style="position: relative;">
+                        ${bannerHtml}
+                        <span class="event-status ${getStatusClass(evt.status)}">${evt.status || 'Draft'}</span>
+                    </div>
+                    <div class="event-content">
+                        <h3 class="event-title" title="${evt.title}">${evt.title}</h3>
+                        <div class="event-details">
+                            <div class="detail-item">
+                                <i class="fa-regular fa-clock"></i>
+                                <span>${formatDate(evt.startTime)}</span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fa-solid fa-location-dot"></i>
+                                <span>${evt.location || 'TBA'}</span>
+                            </div>
+                        </div>
+                        <div class="event-actions">
+                            <a href="/event-details.html?id=${evt.id}" class="btn btn-outline" style="padding: 0.5rem 1rem; font-size: 0.85rem;">View Details</a>
+                            <div>
+                                <a href="/event-form.html?id=${evt.id}" class="action-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></a>
+                                <button class="action-btn" title="Delete" style="color: var(--danger);" onclick="deleteEvent(${evt.id}, '${evt.title.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')"><i class="fa-regular fa-trash-can"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        };
+
+        // Update Statistics
+        const updateStats = (events) => {
+            document.getElementById('statTotal').innerText = events.length;
+            
+            const published = events.filter(e => e.status && e.status.toLowerCase() === 'published').length;
+            document.getElementById('statPublished').innerText = published;
+            
+            const drafts = events.filter(e => !e.status || e.status.toLowerCase() === 'draft').length;
+            document.getElementById('statDrafts').innerText = drafts;
+            
+            const upcoming = events.filter(e => new Date(e.startTime) > new Date()).length;
+            document.getElementById('statUpcoming').innerText = upcoming;
+        };
+
+        // Filter and Search Logic
+        let currentFilter = 'all';
+        
+        window.filterEvents = (status, element) => {
+            document.querySelectorAll('.filter-tab').forEach(el => el.classList.remove('active'));
+            if(element) element.classList.add('active');
+            currentFilter = status.toLowerCase();
+            applyFilters();
+        };
+
+        window.searchEvents = () => {
+            applyFilters();
+        };
+
+        const applyFilters = () => {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            let filtered = allEvents;
+
+            if (currentFilter !== 'all') {
+                filtered = filtered.filter(e => (e.status || 'draft').toLowerCase() === currentFilter);
+            }
+
+            if (query) {
+                filtered = filtered.filter(e => 
+                    (e.title && e.title.toLowerCase().includes(query)) || 
+                    (e.location && e.location.toLowerCase().includes(query))
+                );
+            }
+
+            renderEvents(filtered);
+        };
+
+        // Fetch Data
+        async function fetchAndInitialize() {
+            try {
+                const response = await fetch('/api/events');
+                if (!response.ok) throw new Error('Failed to fetch');
+                allEvents = await response.json();
+                
+                updateStats(allEvents);
+                renderEvents(allEvents);
+            } catch (error) {
+                console.error("Error loading data:", error);
+                const grid = document.getElementById('eventsGrid');
+                grid.innerHTML = `
+                    <div class="empty-state" style="border-color: rgba(239, 68, 68, 0.3);">
+                        <i class="fa-solid fa-triangle-exclamation" style="color: var(--danger); opacity: 1;"></i>
+                        <h3 style="color: var(--danger);">Connection Error</h3>
+                        <p>Could not connect to the API server. Please make sure the backend is running and the database is configured correctly.</p>
+                        <button class="btn btn-outline" style="margin-top: 1rem;" onclick="fetchAndInitialize()">Try Again</button>
+                    </div>
+                `;
+            }
+        }
+
+        // Delete Event
+        async function deleteEvent(id, title) {
+            if (!confirm(`Are you sure you want to delete "${title}"?`)) return;
+
+            try {
+                const res = await fetch(`/api/events/${id}`, { method: 'DELETE' });
+                if (res.ok) {
+                    showToast('success', 'Deleted', 'Event was deleted successfully.');
+                    fetchAndInitialize(); // reload list
+                } else {
+                    showToast('error', 'Error', 'Failed to delete event.');
+                }
+            } catch (err) {
+                showToast('error', 'Error', err.message);
+            }
+        }
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', () => {
+            renderSidebar('dashboard');
+            fetchAndInitialize();
+        });
+    </script>
+</body>
+</html>

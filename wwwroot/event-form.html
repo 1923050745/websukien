@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexEvent | Event Form</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar"></aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <header class="top-header">
+                <div>
+                    <h1 class="page-title" id="pageTitle">Create New Event</h1>
+                    <p style="color: var(--text-muted); margin-top: 0.25rem;">Fill out the details below to publish your event.</p>
+                </div>
+                <div class="header-actions">
+                    <a href="/" class="btn btn-outline">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Events
+                    </a>
+                </div>
+            </header>
+
+            <div class="content-card" style="max-width: 800px;">
+                <form id="eventForm">
+                    <div class="form-group">
+                        <label class="form-label">Event Title *</label>
+                        <input type="text" id="title" class="form-control" required placeholder="Enter event title">
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                        <div class="form-group">
+                            <label class="form-label">Category *</label>
+                            <select id="categoryId" class="form-select" required>
+                                <option value="">Loading categories...</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Organizer *</label>
+                            <select id="organizerId" class="form-select" required>
+                                <option value="">Loading organizers...</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                        <div class="form-group">
+                            <label class="form-label">Start Time *</label>
+                            <input type="datetime-local" id="startTime" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">End Time *</label>
+                            <input type="datetime-local" id="endTime" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Location *</label>
+                        <input type="text" id="location" class="form-control" required placeholder="e.g. 123 Main St, New York">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Banner Image URL</label>
+                        <input type="url" id="bannerUrl" class="form-control" placeholder="https://example.com/image.jpg">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <textarea id="description" class="form-control" placeholder="Detailed description of your event..."></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Status</label>
+                        <select id="status" class="form-select">
+                            <option value="draft">Draft</option>
+                            <option value="published">Published</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 2rem;">
+                        <a href="/" class="btn btn-outline">Cancel</a>
+                        <button type="submit" class="btn btn-primary" id="saveBtn">
+                            <i class="fa-solid fa-floppy-disk"></i> Save Event
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <!-- Application Script -->
+    <script src="/js/shared.js"></script>
+    <script>
+        let isEditMode = false;
+        let eventId = null;
+
+        const loadEventDetails = async (id) => {
+            try {
+                const res = await fetch(`/api/events/${id}`);
+                if (!res.ok) throw new Error('Event not found');
+                const evt = await res.json();
+                
+                document.getElementById('title').value = evt.title;
+                document.getElementById('categoryId').value = evt.categoryId;
+                document.getElementById('organizerId').value = evt.organizerId;
+                
+                // Format datetime-local requires YYYY-MM-DDThh:mm
+                const formatForInput = (d) => new Date(d).toISOString().slice(0, 16);
+                document.getElementById('startTime').value = formatForInput(evt.startTime);
+                document.getElementById('endTime').value = formatForInput(evt.endTime);
+                
+                document.getElementById('location').value = evt.location;
+                document.getElementById('bannerUrl').value = evt.bannerUrl || '';
+                document.getElementById('description').value = evt.description || '';
+                document.getElementById('status').value = evt.status || 'draft';
+
+            } catch (err) {
+                showToast('error', 'Error', err.message);
+            }
+        };
+
+        document.getElementById('eventForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('saveBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+
+            const payload = {
+                title: document.getElementById('title').value,
+                categoryId: parseInt(document.getElementById('categoryId').value),
+                organizerId: parseInt(document.getElementById('organizerId').value),
+                startTime: document.getElementById('startTime').value,
+                endTime: document.getElementById('endTime').value,
+                location: document.getElementById('location').value,
+                bannerUrl: document.getElementById('bannerUrl').value,
+                description: document.getElementById('description').value,
+                status: document.getElementById('status').value
+            };
+
+            try {
+                let res;
+                if (isEditMode) {
+                    payload.id = eventId;
+                    res = await fetch(`/api/events/${eventId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                } else {
+                    res = await fetch('/api/events', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                }
+
+                if (res.ok) {
+                    showToast('success', 'Success', `Event successfully ${isEditMode ? 'updated' : 'created'}.`);
+                    setTimeout(() => window.location.href = '/', 1500);
+                } else {
+                    const text = await res.text();
+                    showToast('error', 'Error', text || 'Failed to save event.');
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Event';
+                }
+            } catch (err) {
+                showToast('error', 'Error', err.message);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Event';
+            }
+        });
+
+        const loadDropdownData = async () => {
+            try {
+                // Fetch Categories
+                const catRes = await fetch('/api/categories');
+                if (catRes.ok) {
+                    const categories = await catRes.json();
+                    const catSelect = document.getElementById('categoryId');
+                    catSelect.innerHTML = '<option value="">Select Category</option>';
+                    categories.forEach(c => {
+                        catSelect.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+                    });
+                }
+
+                // Fetch Users
+                const usrRes = await fetch('/api/users');
+                if (usrRes.ok) {
+                    const users = await usrRes.json();
+                    const orgSelect = document.getElementById('organizerId');
+                    orgSelect.innerHTML = '<option value="">Select Organizer</option>';
+                    users.forEach(u => {
+                        orgSelect.innerHTML += `<option value="${u.id}">${u.fullName || u.email}</option>`;
+                    });
+                }
+            } catch(e) {
+                console.error("Failed to load dropdowns", e);
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderSidebar('events'); // Mark Events tab as active
+            await loadDropdownData();
+
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('id')) {
+                isEditMode = true;
+                eventId = parseInt(params.get('id'));
+                document.getElementById('pageTitle').innerText = 'Edit Event';
+                await loadEventDetails(eventId);
+            }
+        });
+    </script>
+</body>
+</html>
